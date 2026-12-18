@@ -10,4 +10,6 @@ public interface LaundryOrderRepository extends JpaRepository<LaundryOrder, Long
   List<LaundryOrder> findAllByOrderByIdAsc();
 
   List<LaundryOrder> findByServiceTypeIdAndWashDateAndStatusNot(Long serviceTypeId, LocalDate washDate, OrderStatus status);
+
+  List<LaundryOrder> findByStatusAndPickedUpDateBetweenOrderByIdAsc(OrderStatus status, LocalDate from, LocalDate to);
 }

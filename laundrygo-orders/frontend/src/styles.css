@@ -51,3 +51,7 @@ th { background: #f1f5f9; }
 .panel-header { display: flex; justify-content: space-between; align-items: center; }
 .panel-header h3 { margin: 0 0 8px 0; }
 .empty-text { color: #64748b; margin: 8px 0 0; font-size: 14px; }
+.order-pickup-meta { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
+.pickup-form { display: flex; flex-direction: column; gap: 10px; }
+.checkbox-label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.report-section { margin-top: 14px; }
