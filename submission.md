@@ -1,7 +1,7 @@
 # PHIẾU NỘP BÀI – HACKATHON 01
 
 - **Mã đề:** 12
-- **Họ và tên:** (Điền họ và tên của bạn)
+- **Họ và tên:** Nguyễn Văn Ánh
 - **Lớp:** HN-KS24-CNTT4
 - **Link repository GitHub:** https://github.com/hi-ka-ri/HN-KS24-CNTT4_AIDD_Hackathon01.git
 - **Hệ điều hành:** Windows
@@ -268,12 +268,12 @@ Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `g
 
 ```text
 $ git log --oneline
+7787170 docs(submission): add sample-agent.diff review and real test evidence
 5e4c0de feat(pickup-report): implement pickup, partial loss rule, loyalty points, and customer report (4.3)
 0f3cab9 feat(reschedule): implement order rescheduling with fee and MySQL history (4.2)
 65f64ab feat(orders): fix order filters, add serviceType filter, and mark ready (4.1)
 7b2e48c docs: add project conventions, specification, and implementation plan
 9bebbd6 chore: initial unmodified starter-kit
-(+ commit hiện tại hoàn thiện submission.md)
 
 $ git diff --stat 9bebbd6 HEAD
  docs/CONVENTIONS.md                                |  48 +++
@@ -293,7 +293,8 @@ $ git diff --stat 9bebbd6 HEAD
  laundrygo-orders/frontend/src/App.jsx              | 352 ++++++++++++++++++++-
  laundrygo-orders/frontend/src/api/ordersApi.js     |  27 +-
  laundrygo-orders/frontend/src/styles.css           |  12 +-
- 17 files changed, 1163 insertions(+), 19 deletions(-)
+ submission.md                                      | 269 +++++++++++++++-
+ 18 files changed, 1416 insertions(+), 35 deletions(-)
 
 $ .\gradlew.bat test --no-daemon (trong laundrygo-orders/backend/)
 BUILD SUCCESSFUL in 10s
