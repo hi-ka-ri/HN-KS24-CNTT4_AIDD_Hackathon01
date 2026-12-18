@@ -1,6 +1,6 @@
 body {
   font-family: system-ui, -apple-system, sans-serif;
-  max-width: 1080px;
+  max-width: 1200px;
   margin: 24px auto;
   padding: 0 16px;
   color: #1e293b;
@@ -45,3 +45,9 @@ th { background: #f1f5f9; }
 .banner { padding: 10px; border-radius: 6px; margin-bottom: 12px; }
 .banner.ok { background: #dcfce7; color: #166534; }
 .banner.err { background: #fee2e2; color: #991b1b; }
+.actions-cell { display: flex; flex-wrap: wrap; gap: 4px; }
+.actions-cell button { padding: 5px 8px; font-size: 13px; margin-right: 0; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.panel-header { display: flex; justify-content: space-between; align-items: center; }
+.panel-header h3 { margin: 0 0 8px 0; }
+.empty-text { color: #64748b; margin: 8px 0 0; font-size: 14px; }
