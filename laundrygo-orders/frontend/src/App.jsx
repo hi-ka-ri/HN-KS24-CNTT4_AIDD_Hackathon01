@@ -42,7 +42,14 @@ export default function App() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [filters, setFilters] = useState({ status: "", serviceType: "", washDate: "" });
   const [banner, setBanner] = useState(null);
+  const [modalError, setModalError] = useState("");
+  const [loadingOrders, setLoadingOrders] = useState(false);
+
+  // Modal states
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [referenceModalOpen, setReferenceModalOpen] = useState(false);
   const [infoTab, setInfoTab] = useState("services");
+  const [reportModalOpen, setReportModalOpen] = useState(false);
 
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [newWashDate, setNewWashDate] = useState("");
@@ -57,19 +64,27 @@ export default function App() {
 
   const [reportRange, setReportRange] = useState({ from: "2026-12-10", to: "2026-12-21" });
   const [reportData, setReportData] = useState(null);
-  const [loadingOrders, setLoadingOrders] = useState(false);
 
-  async function refreshData(nextFilters = filters, refreshReport = false) {
+  function closeAllModals() {
+    setCreateModalOpen(false);
+    setReferenceModalOpen(false);
+    setReportModalOpen(false);
+    setRescheduleTarget(null);
+    setPickupTarget(null);
+    setHistoryPanel(null);
+    setModalError("");
+  }
+
+  async function refreshData(nextFilters = filters) {
     setLoadingOrders(true);
     try {
       const hasFilters = Boolean(nextFilters.status || nextFilters.serviceType || nextFilters.washDate);
-      const requests = [
+      const [healthData, ordersData, customerData, unfilteredData] = await Promise.all([
         fetchHealth(),
         fetchOrders(nextFilters),
         fetchCustomers(),
         hasFilters ? fetchOrders({}) : Promise.resolve(null),
-      ];
-      const [healthData, ordersData, customerData, unfilteredData] = await Promise.all(requests);
+      ]);
       setToday(healthData.today);
       setOrders(ordersData.orders);
       setAllOrders(hasFilters ? unfilteredData.orders : ordersData.orders);
@@ -81,15 +96,6 @@ export default function App() {
           return exists ? prev : { ...prev, customerId: String(customerData.customers[0].id) };
         });
       }
-
-      if (refreshReport && reportRange.from && reportRange.to) {
-        try {
-          const updatedReport = await fetchCustomerReport(reportRange.from, reportRange.to);
-          setReportData(updatedReport);
-        } catch {
-          // Ignore report auto-refresh error if user currently typed an invalid range
-        }
-      }
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     } finally {
@@ -98,7 +104,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    refreshData(filters, false);
+    refreshData(filters);
     fetchServiceTypes()
       .then((serviceData) => {
         setServiceTypes(serviceData.serviceTypes);
@@ -110,18 +116,12 @@ export default function App() {
         }
       })
       .catch((err) => setBanner({ type: "err", text: err.message }));
-
-    fetchCustomerReport(reportRange.from, reportRange.to)
-      .then((data) => setReportData(data))
-      .catch(() => {});
   }, []);
 
   useEffect(() => {
     function onKeyDown(event) {
       if (event.key === "Escape") {
-        setRescheduleTarget(null);
-        setPickupTarget(null);
-        setHistoryPanel(null);
+        closeAllModals();
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -163,8 +163,31 @@ export default function App() {
 
   const hasActiveFilters = Boolean(filters.status || filters.serviceType || filters.washDate);
 
+  function openCreateModal() {
+    closeAllModals();
+    setCreateModalOpen(true);
+  }
+
+  function openReferenceModal(tab = "services") {
+    closeAllModals();
+    setInfoTab(tab);
+    setReferenceModalOpen(true);
+  }
+
+  async function openReportModal() {
+    closeAllModals();
+    setReportModalOpen(true);
+    try {
+      const data = await fetchCustomerReport(reportRange.from, reportRange.to);
+      setReportData(data);
+    } catch (err) {
+      setModalError(err.message);
+    }
+  }
+
   async function handleCreate(event) {
     event.preventDefault();
+    setModalError("");
     try {
       const payload = {
         ...form,
@@ -181,22 +204,23 @@ export default function App() {
         customerId: prev.customerId,
         serviceType: prev.serviceType,
       }));
-      await refreshData(filters, false);
+      setCreateModalOpen(false);
+      await refreshData(filters);
     } catch (err) {
-      setBanner({ type: "err", text: err.message });
+      setModalError(err.message);
     }
   }
 
   function changeFilter(field, value) {
     const next = { ...filters, [field]: value };
     setFilters(next);
-    refreshData(next, false);
+    refreshData(next);
   }
 
   function resetFilters() {
     const empty = { status: "", serviceType: "", washDate: "" };
     setFilters(empty);
-    refreshData(empty, false);
+    refreshData(empty);
   }
 
   function toggleStatusStat(statusKey) {
@@ -211,15 +235,14 @@ export default function App() {
         type: "ok",
         text: `Đơn #${data.order.id} đã giặt xong. Hạn lấy đồ: ${data.order.pickupDeadline}`,
       });
-      await refreshData(filters, false);
+      await refreshData(filters);
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
   }
 
   function openReschedule(order) {
-    setPickupTarget(null);
-    setHistoryPanel(null);
+    closeAllModals();
     setRescheduleTarget(order);
     setNewWashDate(order.washDate);
   }
@@ -227,6 +250,7 @@ export default function App() {
   async function handleRescheduleSubmit(event) {
     event.preventDefault();
     if (!rescheduleTarget) return;
+    setModalError("");
     try {
       const data = await rescheduleOrder(rescheduleTarget.id, newWashDate);
       setBanner({
@@ -235,17 +259,16 @@ export default function App() {
       });
       setRescheduleTarget(null);
       setHistoryPanel({ order: data.order, history: data.history });
-      await refreshData(filters, false);
+      await refreshData(filters);
     } catch (err) {
-      setBanner({ type: "err", text: err.message });
+      setModalError(err.message);
     }
   }
 
   async function handleViewHistory(orderId) {
     try {
       const data = await fetchOrderDetail(orderId);
-      setRescheduleTarget(null);
-      setPickupTarget(null);
+      closeAllModals();
       setHistoryPanel({ order: data.order, history: data.history });
     } catch (err) {
       setBanner({ type: "err", text: err.message });
@@ -253,8 +276,7 @@ export default function App() {
   }
 
   function openPickup(order) {
-    setRescheduleTarget(null);
-    setHistoryPanel(null);
+    closeAllModals();
     setPickupTarget(order);
     setPickupForm({
       paymentMethod: "CASH",
@@ -267,6 +289,7 @@ export default function App() {
   async function handlePickupSubmit(event) {
     event.preventDefault();
     if (!pickupTarget) return;
+    setModalError("");
     try {
       const payload = { paymentMethod: pickupForm.paymentMethod };
       if (pickupForm.hasPartialLoss) {
@@ -286,20 +309,20 @@ export default function App() {
         text: `Đơn #${o.id} đã giao khách (${PAYMENT_LABELS[o.paymentMethod] || o.paymentMethod}) · Phí lưu kho: ${money(o.storageFee)} · +${o.pointsEarned} điểm${lossSummary}`,
       });
       setPickupTarget(null);
-      await refreshData(filters, true);
+      await refreshData(filters);
     } catch (err) {
-      setBanner({ type: "err", text: err.message });
+      setModalError(err.message);
     }
   }
 
   async function handleFetchReport(event) {
     event.preventDefault();
+    setModalError("");
     try {
       const data = await fetchCustomerReport(reportRange.from, reportRange.to);
       setReportData(data);
-      setBanner(null);
     } catch (err) {
-      setBanner({ type: "err", text: err.message });
+      setModalError(err.message);
     }
   }
 
@@ -316,16 +339,27 @@ export default function App() {
             </svg>
           </div>
           <div>
-            <h1>LaundryGo</h1>
+            <div className="brand-row">
+              <h1>LaundryGo</h1>
+              <span className="system-date-pill">
+                <span className="pill-dot" />
+                Hôm nay: <strong>{today}</strong>
+              </span>
+            </div>
             <p className="subtitle">Quản lý đơn giặt là nội bộ</p>
           </div>
         </div>
-        <div className="topbar-meta">
-          <div className="system-date-pill">
-            <span className="pill-dot" />
-            <span>Ngày hệ thống:</span>
-            <strong>{today}</strong>
-          </div>
+
+        <div className="topbar-actions">
+          <button type="button" className="btn btn-outline" onClick={() => openReferenceModal("services")}>
+            Dịch vụ & Khách hàng
+          </button>
+          <button type="button" className="btn btn-outline" onClick={openReportModal}>
+            Báo cáo theo khách
+          </button>
+          <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+            + Tạo đơn giặt
+          </button>
         </div>
       </header>
 
@@ -349,7 +383,7 @@ export default function App() {
           className={`stat-card stat-received ${filters.status === "RECEIVED" ? "active" : ""}`}
           onClick={() => toggleStatusStat("RECEIVED")}
         >
-          <span className="stat-label">Đã nhận đồ (Chờ giặt)</span>
+          <span className="stat-label">Đã nhận đồ</span>
           <strong className="stat-value">{stats.RECEIVED}</strong>
         </button>
         <button
@@ -378,177 +412,54 @@ export default function App() {
         </button>
       </section>
 
-      <section className="top-workspace">
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <h2>Tạo đơn giặt mới</h2>
-              <p className="card-desc">Kiểm tra sức chứa máy theo dịch vụ và ngày giặt tự động.</p>
-            </div>
-            <div className="estimate-badge">
-              <span>Tạm tính</span>
-              <strong>{money(estimatedWashFee)}</strong>
-            </div>
-          </div>
-
-          <form className="create-form" onSubmit={handleCreate}>
-            <label className="field">
-              <span>Khách hàng</span>
-              <select
-                value={form.customerId}
-                onChange={(e) => setForm({ ...form, customerId: e.target.value })}
-              >
-                {customers.map((customer) => (
-                  <option key={customer.id} value={customer.id}>
-                    #{customer.id} · {customer.name} ({customer.points} điểm)
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="field">
-              <span>Loại dịch vụ</span>
-              <select
-                value={form.serviceType}
-                onChange={(e) => setForm({ ...form, serviceType: e.target.value })}
-              >
-                {serviceTypes.map((service) => (
-                  <option key={service.id} value={service.code}>
-                    {service.name} ({money(service.pricePerKg)}/kg)
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="field">
-              <span>Số kg (1–20)</span>
-              <input
-                type="number"
-                min="1"
-                max="20"
-                required
-                value={form.weightKg}
-                onChange={(e) => setForm({ ...form, weightKg: e.target.value })}
-              />
-            </label>
-
-            <label className="field">
-              <span>Ngày giặt</span>
-              <input
-                type="date"
-                required
-                value={form.washDate}
-                onChange={(e) => setForm({ ...form, washDate: e.target.value })}
-              />
-            </label>
-
-            <div className="form-submit-row">
-              <button type="submit" className="btn btn-primary">
-                + Tạo đơn giặt
-              </button>
-            </div>
-          </form>
-        </div>
-
-        <div className="card reference-card">
-          <div className="card-header compact">
-            <h2>Tra cứu nhanh</h2>
-            <div className="segmented-tabs">
-              <button
-                type="button"
-                className={infoTab === "services" ? "active" : ""}
-                onClick={() => setInfoTab("services")}
-              >
-                Dịch vụ ({serviceTypes.length})
-              </button>
-              <button
-                type="button"
-                className={infoTab === "customers" ? "active" : ""}
-                onClick={() => setInfoTab("customers")}
-              >
-                Khách hàng ({customers.length})
-              </button>
-            </div>
-          </div>
-
-          {infoTab === "services" ? (
-            <div className="ref-list">
-              {serviceTypes.map((service) => (
-                <div key={service.id} className="ref-item">
-                  <div>
-                    <strong>{service.name}</strong>
-                    <span className="code-tag">{service.code}</span>
-                  </div>
-                  <div className="ref-metrics">
-                    <span>{money(service.pricePerKg)}/kg</span>
-                    <span className="capacity-chip">Tối đa {service.dailyCapacityKg} kg/ngày</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="ref-list scrollable">
-              {customers.map((customer) => (
-                <div key={customer.id} className="ref-item">
-                  <div>
-                    <strong>{customer.name}</strong>
-                    <span className="code-tag">ID #{customer.id}</span>
-                  </div>
-                  <span className="points-chip">{customer.points} điểm</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section className="card">
-        <div className="card-header">
+      <section className="card orders-card">
+        <div className="orders-header">
           <div>
             <h2>Danh sách đơn giặt</h2>
             <p className="card-desc">
-              Hiển thị <strong>{orders.length}</strong> / {allOrders.length} đơn (sắp xếp theo mã đơn tăng dần)
+              Hiển thị <strong>{orders.length}</strong> / {allOrders.length} đơn
             </p>
           </div>
-          {hasActiveFilters && (
-            <button type="button" className="btn btn-ghost" onClick={resetFilters}>
-              Xóa bộ lọc
-            </button>
-          )}
-        </div>
 
-        <div className="filter-toolbar">
-          <label className="field inline">
-            <span>Trạng thái</span>
-            <select value={filters.status} onChange={(e) => changeFilter("status", e.target.value)}>
+          <div className="filter-inline">
+            <select
+              aria-label="Lọc theo trạng thái"
+              value={filters.status}
+              onChange={(e) => changeFilter("status", e.target.value)}
+            >
               <option value="">Tất cả trạng thái</option>
               {Object.entries(STATUS_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
               ))}
             </select>
-          </label>
 
-          <label className="field inline">
-            <span>Loại dịch vụ</span>
-            <select value={filters.serviceType} onChange={(e) => changeFilter("serviceType", e.target.value)}>
+            <select
+              aria-label="Lọc theo loại dịch vụ"
+              value={filters.serviceType}
+              onChange={(e) => changeFilter("serviceType", e.target.value)}
+            >
               <option value="">Tất cả dịch vụ</option>
               {serviceTypes.map((service) => (
                 <option key={service.id} value={service.code}>{service.name}</option>
               ))}
             </select>
-          </label>
 
-          <label className="field inline">
-            <span>Ngày giặt</span>
             <input
               type="date"
+              aria-label="Lọc theo ngày giặt"
               value={filters.washDate}
               onChange={(e) => changeFilter("washDate", e.target.value)}
             />
-          </label>
+
+            {hasActiveFilters && (
+              <button type="button" className="btn btn-ghost" onClick={resetFilters}>
+                Xóa lọc
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="table-wrap">
+        <div className="table-wrap table-scroll">
           <table>
             <thead>
               <tr>
@@ -559,7 +470,7 @@ export default function App() {
                 <th>Ngày giặt</th>
                 <th className="num">Tiền giặt</th>
                 <th>Dời lịch</th>
-                <th>Hạn lấy / Ngày lấy</th>
+                <th>Hạn lấy / Lấy đồ</th>
                 <th>Lưu kho · Điểm · TT</th>
                 <th>Trạng thái</th>
                 <th>Thao tác</th>
@@ -678,65 +589,149 @@ export default function App() {
         </div>
       </section>
 
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h2>Báo cáo theo khách</h2>
-            <p className="card-desc">
-              Tổng hợp các đơn đã lấy (<code>PICKED_UP</code>) theo khoảng ngày lấy đồ, sắp xếp theo mã khách tăng dần.
-            </p>
-          </div>
-        </div>
-
-        <form className="report-toolbar" onSubmit={handleFetchReport}>
-          <label className="field inline">
-            <span>Từ ngày</span>
-            <input
-              type="date"
-              value={reportRange.from}
-              onChange={(e) => setReportRange({ ...reportRange, from: e.target.value })}
-            />
-          </label>
-          <label className="field inline">
-            <span>Đến ngày</span>
-            <input
-              type="date"
-              value={reportRange.to}
-              onChange={(e) => setReportRange({ ...reportRange, to: e.target.value })}
-            />
-          </label>
-          <button type="submit" className="btn btn-primary">
-            Xem báo cáo
-          </button>
-        </form>
-
-        {reportData && (
-          <div className="report-body">
-            <div className="report-summary-strip">
-              <div className="summary-item">
-                <span>Khoảng ngày</span>
-                <strong className="mono">{reportData.from} → {reportData.to}</strong>
+      {/* Modal 1: Tạo đơn giặt mới */}
+      {createModalOpen && (
+        <div className="modal-backdrop" onClick={closeAllModals}>
+          <div className="modal-card" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>Tạo đơn giặt mới</h3>
+                <p className="card-desc">Tự động tính tiền giặt và kiểm tra sức chứa máy theo ngày.</p>
               </div>
-              <div className="summary-item">
-                <span>Số khách phát sinh</span>
-                <strong>{reportData.customers.length}</strong>
-              </div>
-              <div className="summary-item">
-                <span>Tổng đơn đã lấy</span>
-                <strong>{reportSummary?.orders || 0}</strong>
-              </div>
-              <div className="summary-item">
-                <span>Đơn lấy trễ</span>
-                <strong>{reportSummary?.late || 0}</strong>
-              </div>
-              <div className="summary-item highlight">
-                <span>Tổng doanh thu</span>
-                <strong className="mono">{money(reportSummary?.amount || 0)}</strong>
-              </div>
+              <button type="button" className="modal-close" onClick={closeAllModals}>
+                ×
+              </button>
             </div>
 
-            {reportData.customers.length === 0 ? (
-              <p className="empty-box">Không có đơn đã lấy nào trong khoảng ngày đã chọn.</p>
+            {modalError && <div className="banner err modal-banner">{modalError}</div>}
+
+            <div className="estimate-row">
+              <span>Tạm tính tiền giặt</span>
+              <strong>{money(estimatedWashFee)}</strong>
+            </div>
+
+            <form className="modal-form" onSubmit={handleCreate}>
+              <label className="field">
+                <span>Khách hàng</span>
+                <select
+                  value={form.customerId}
+                  onChange={(e) => setForm({ ...form, customerId: e.target.value })}
+                >
+                  {customers.map((customer) => (
+                    <option key={customer.id} value={customer.id}>
+                      #{customer.id} · {customer.name} ({customer.points} điểm)
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="field">
+                <span>Loại dịch vụ</span>
+                <select
+                  value={form.serviceType}
+                  onChange={(e) => setForm({ ...form, serviceType: e.target.value })}
+                >
+                  {serviceTypes.map((service) => (
+                    <option key={service.id} value={service.code}>
+                      {service.name} ({money(service.pricePerKg)}/kg · tối đa {service.dailyCapacityKg} kg/ngày)
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="two-col">
+                <label className="field">
+                  <span>Số kg (1–20)</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="20"
+                    required
+                    value={form.weightKg}
+                    onChange={(e) => setForm({ ...form, weightKg: e.target.value })}
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Ngày giặt</span>
+                  <input
+                    type="date"
+                    required
+                    value={form.washDate}
+                    onChange={(e) => setForm({ ...form, washDate: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              <div className="modal-actions">
+                <button type="button" className="btn btn-outline" onClick={closeAllModals}>
+                  Huỷ
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  Tạo đơn giặt
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 2: Tra cứu Dịch vụ & Khách hàng */}
+      {referenceModalOpen && (
+        <div className="modal-backdrop" onClick={closeAllModals}>
+          <div className="modal-card modal-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>Tra cứu Dịch vụ & Khách hàng</h3>
+                <p className="card-desc">Bảng giá, sức chứa máy mỗi ngày và điểm thưởng khách hàng hiện tại.</p>
+              </div>
+              <button type="button" className="modal-close" onClick={closeAllModals}>
+                ×
+              </button>
+            </div>
+
+            <div className="segmented-tabs modal-tabs">
+              <button
+                type="button"
+                className={infoTab === "services" ? "active" : ""}
+                onClick={() => setInfoTab("services")}
+              >
+                Loại dịch vụ ({serviceTypes.length})
+              </button>
+              <button
+                type="button"
+                className={infoTab === "customers" ? "active" : ""}
+                onClick={() => setInfoTab("customers")}
+              >
+                Khách hàng & Điểm ({customers.length})
+              </button>
+            </div>
+
+            {infoTab === "services" ? (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Mã dịch vụ</th>
+                      <th>Tên dịch vụ</th>
+                      <th className="num">Giá mỗi kg</th>
+                      <th className="num">Sức chứa mỗi ngày</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {serviceTypes.map((service) => (
+                      <tr key={service.id}>
+                        <td className="order-id">#{service.id}</td>
+                        <td><span className="code-tag">{service.code}</span></td>
+                        <td><strong>{service.name}</strong></td>
+                        <td className="num mono">{money(service.pricePerKg)}</td>
+                        <td className="num"><span className="capacity-chip">{service.dailyCapacityKg} kg/ngày</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <div className="table-wrap">
                 <table>
@@ -744,37 +739,145 @@ export default function App() {
                     <tr>
                       <th>Mã khách</th>
                       <th>Tên khách hàng</th>
-                      <th className="num">Số đơn đã lấy</th>
-                      <th className="num">Số đơn lấy trễ</th>
-                      <th className="num">Tổng tiền</th>
+                      <th className="num">Điểm thưởng hiện có</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {reportData.customers.map((row) => (
-                      <tr key={row.customerId}>
-                        <td className="order-id">#{row.customerId}</td>
-                        <td><strong>{row.customerName}</strong></td>
-                        <td className="num">{row.pickedUpOrders}</td>
-                        <td className="num">
-                          {row.lateOrders > 0 ? (
-                            <span className="late-pill">{row.lateOrders}</span>
-                          ) : (
-                            <span className="muted">0</span>
-                          )}
-                        </td>
-                        <td className="num mono"><strong>{money(row.totalAmount)}</strong></td>
+                    {customers.map((customer) => (
+                      <tr key={customer.id}>
+                        <td className="order-id">#{customer.id}</td>
+                        <td><strong>{customer.name}</strong></td>
+                        <td className="num"><span className="points-chip">{customer.points} điểm</span></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
-          </div>
-        )}
-      </section>
 
+            <div className="modal-actions">
+              <button type="button" className="btn btn-primary" onClick={closeAllModals}>
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 3: Báo cáo theo khách */}
+      {reportModalOpen && (
+        <div className="modal-backdrop" onClick={closeAllModals}>
+          <div className="modal-card modal-xl" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>Báo cáo theo khách (theo ngày lấy đồ)</h3>
+                <p className="card-desc">
+                  Chỉ tính đơn <code>PICKED_UP</code> trong khoảng ngày chọn, sắp xếp theo mã khách tăng dần.
+                </p>
+              </div>
+              <button type="button" className="modal-close" onClick={closeAllModals}>
+                ×
+              </button>
+            </div>
+
+            {modalError && <div className="banner err modal-banner">{modalError}</div>}
+
+            <form className="report-toolbar" onSubmit={handleFetchReport}>
+              <label className="field inline">
+                <span>Từ ngày</span>
+                <input
+                  type="date"
+                  value={reportRange.from}
+                  onChange={(e) => setReportRange({ ...reportRange, from: e.target.value })}
+                />
+              </label>
+              <label className="field inline">
+                <span>Đến ngày</span>
+                <input
+                  type="date"
+                  value={reportRange.to}
+                  onChange={(e) => setReportRange({ ...reportRange, to: e.target.value })}
+                />
+              </label>
+              <button type="submit" className="btn btn-primary">
+                Xem báo cáo
+              </button>
+            </form>
+
+            {reportData && (
+              <div className="report-body">
+                <div className="report-summary-strip">
+                  <div className="summary-item">
+                    <span>Khoảng ngày</span>
+                    <strong className="mono">{reportData.from} → {reportData.to}</strong>
+                  </div>
+                  <div className="summary-item">
+                    <span>Số khách</span>
+                    <strong>{reportData.customers.length}</strong>
+                  </div>
+                  <div className="summary-item">
+                    <span>Tổng đơn đã lấy</span>
+                    <strong>{reportSummary?.orders || 0}</strong>
+                  </div>
+                  <div className="summary-item">
+                    <span>Đơn lấy trễ</span>
+                    <strong>{reportSummary?.late || 0}</strong>
+                  </div>
+                  <div className="summary-item highlight">
+                    <span>Tổng tiền</span>
+                    <strong className="mono">{money(reportSummary?.amount || 0)}</strong>
+                  </div>
+                </div>
+
+                {reportData.customers.length === 0 ? (
+                  <p className="empty-box">Không có đơn đã lấy nào trong khoảng ngày đã chọn.</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Mã khách</th>
+                          <th>Tên khách hàng</th>
+                          <th className="num">Số đơn đã lấy</th>
+                          <th className="num">Số đơn lấy trễ</th>
+                          <th className="num">Tổng tiền</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {reportData.customers.map((row) => (
+                          <tr key={row.customerId}>
+                            <td className="order-id">#{row.customerId}</td>
+                            <td><strong>{row.customerName}</strong></td>
+                            <td className="num">{row.pickedUpOrders}</td>
+                            <td className="num">
+                              {row.lateOrders > 0 ? (
+                                <span className="late-pill">{row.lateOrders}</span>
+                              ) : (
+                                <span className="muted">0</span>
+                              )}
+                            </td>
+                            <td className="num mono"><strong>{money(row.totalAmount)}</strong></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="modal-actions">
+              <button type="button" className="btn btn-outline" onClick={closeAllModals}>
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 4: Dời lịch giặt */}
       {rescheduleTarget && (
-        <div className="modal-backdrop" onClick={() => setRescheduleTarget(null)}>
+        <div className="modal-backdrop" onClick={closeAllModals}>
           <div className="modal-card" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
@@ -783,10 +886,12 @@ export default function App() {
                   {rescheduleTarget.customer?.name} · {rescheduleTarget.serviceType?.name} ({rescheduleTarget.weightKg} kg)
                 </p>
               </div>
-              <button type="button" className="modal-close" onClick={() => setRescheduleTarget(null)}>
+              <button type="button" className="modal-close" onClick={closeAllModals}>
                 ×
               </button>
             </div>
+
+            {modalError && <div className="banner err modal-banner">{modalError}</div>}
 
             <div className="modal-info-grid">
               <div>
@@ -804,7 +909,7 @@ export default function App() {
             </div>
 
             <div className="hint-box">
-              Quy tắc: Ngày mới phải sau ngày hiện tại và cách tối đa <strong>5 ngày</strong>. Phí giữ đồ: ngày đầu <strong>6.000 ₫</strong>, mỗi ngày tiếp theo <strong>9.000 ₫</strong>.
+              Ngày mới phải sau ngày hiện tại và cách tối đa <strong>5 ngày</strong>. Phí: ngày đầu <strong>6.000 ₫</strong>, mỗi ngày tiếp theo <strong>9.000 ₫</strong>.
             </div>
 
             <form className="modal-form" onSubmit={handleRescheduleSubmit}>
@@ -818,7 +923,7 @@ export default function App() {
                 />
               </label>
               <div className="modal-actions">
-                <button type="button" className="btn btn-outline" onClick={() => setRescheduleTarget(null)}>
+                <button type="button" className="btn btn-outline" onClick={closeAllModals}>
                   Huỷ
                 </button>
                 <button type="submit" className="btn btn-primary">
@@ -830,8 +935,9 @@ export default function App() {
         </div>
       )}
 
+      {/* Modal 5: Khách lấy đồ & thất lạc một phần */}
       {pickupTarget && (
-        <div className="modal-backdrop" onClick={() => setPickupTarget(null)}>
+        <div className="modal-backdrop" onClick={closeAllModals}>
           <div className="modal-card" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
@@ -840,10 +946,12 @@ export default function App() {
                   {pickupTarget.customer?.name} · {pickupTarget.serviceType?.name} ({pickupTarget.weightKg} kg)
                 </p>
               </div>
-              <button type="button" className="modal-close" onClick={() => setPickupTarget(null)}>
+              <button type="button" className="modal-close" onClick={closeAllModals}>
                 ×
               </button>
             </div>
+
+            {modalError && <div className="banner err modal-banner">{modalError}</div>}
 
             <div className="modal-info-grid">
               <div>
@@ -879,13 +987,13 @@ export default function App() {
                     checked={pickupForm.hasPartialLoss}
                     onChange={(e) => setPickupForm({ ...pickupForm, hasPartialLoss: e.target.checked })}
                   />
-                  <span>Ghi nhận đồ giặt bị thất lạc một phần (không bắt buộc)</span>
+                  <span>Ghi nhận đồ giặt bị thất lạc một phần (tùy chọn)</span>
                 </label>
 
                 {pickupForm.hasPartialLoss && (
                   <div className="loss-fields">
                     <p className="hint-inline">
-                      Quy tắc: Miễn phí lưu kho, bồi thường <strong>2× giá dịch vụ/kg</strong> phần thất lạc, cộng điểm theo phần đồ giao đủ nếu đúng hạn.
+                      Miễn phí lưu kho, bồi thường <strong>2× giá dịch vụ/kg</strong> phần thất lạc, cộng điểm theo phần giao đủ nếu đúng hạn.
                     </p>
                     <div className="two-col">
                       <label className="field">
@@ -914,7 +1022,7 @@ export default function App() {
               </div>
 
               <div className="modal-actions">
-                <button type="button" className="btn btn-outline" onClick={() => setPickupTarget(null)}>
+                <button type="button" className="btn btn-outline" onClick={closeAllModals}>
                   Huỷ
                 </button>
                 <button type="submit" className="btn btn-accent">
@@ -926,8 +1034,9 @@ export default function App() {
         </div>
       )}
 
+      {/* Modal 6: Lịch sử dời lịch */}
       {historyPanel && (
-        <div className="modal-backdrop" onClick={() => setHistoryPanel(null)}>
+        <div className="modal-backdrop" onClick={closeAllModals}>
           <div className="modal-card modal-wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
@@ -936,7 +1045,7 @@ export default function App() {
                   {historyPanel.order.customer?.name} · {historyPanel.order.serviceType?.name} · Ngày giặt hiện tại: {historyPanel.order.washDate}
                 </p>
               </div>
-              <button type="button" className="modal-close" onClick={() => setHistoryPanel(null)}>
+              <button type="button" className="modal-close" onClick={closeAllModals}>
                 ×
               </button>
             </div>
@@ -988,7 +1097,7 @@ export default function App() {
             )}
 
             <div className="modal-actions">
-              <button type="button" className="btn btn-primary" onClick={() => setHistoryPanel(null)}>
+              <button type="button" className="btn btn-primary" onClick={closeAllModals}>
                 Đóng
               </button>
             </div>
