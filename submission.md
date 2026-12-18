@@ -268,6 +268,9 @@ Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `g
 
 ```text
 $ git log --oneline
+8a15a35 style(frontend): redesign dashboard layout, modals, and responsive UI
+4276457 chore: ignore root IntelliJ .idea directory
+6e51218 docs(submission): update exact git log and diff stat
 7787170 docs(submission): add sample-agent.diff review and real test evidence
 5e4c0de feat(pickup-report): implement pickup, partial loss rule, loyalty points, and customer report (4.3)
 0f3cab9 feat(reschedule): implement order rescheduling with fee and MySQL history (4.2)
@@ -276,25 +279,27 @@ $ git log --oneline
 9bebbd6 chore: initial unmodified starter-kit
 
 $ git diff --stat 9bebbd6 HEAD
- docs/CONVENTIONS.md                                |  48 +++
- docs/PLAN.md                                       |  88 ++++++
- docs/SPECIFICATION.md                              | 213 +++++++++++++
- .../com/laundrygo/controller/OrderController.java  |  35 +-
- .../com/laundrygo/controller/ReportController.java |  25 ++
- .../java/com/laundrygo/dto/CustomerReportRow.java  |  28 ++
- .../java/com/laundrygo/dto/PickupOrderRequest.java |  16 +
+ .gitignore                                         |    2 +
+ docs/CONVENTIONS.md                                |   48 +
+ docs/PLAN.md                                       |   88 ++
+ docs/SPECIFICATION.md                              |  213 ++++
+ .../com/laundrygo/controller/OrderController.java  |   35 +-
+ .../com/laundrygo/controller/ReportController.java |   25 +
+ .../java/com/laundrygo/dto/CustomerReportRow.java  |   28 +
+ .../java/com/laundrygo/dto/PickupOrderRequest.java |   16 +
  .../java/com/laundrygo/dto/RescheduleOrderRequest.java | 8 +
- .../java/com/laundrygo/model/LaundryOrder.java     |  25 ++
+ .../java/com/laundrygo/model/LaundryOrder.java     |   25 +
  .../java/com/laundrygo/model/PaymentMethod.java    |   6 +
- .../java/com/laundrygo/model/RescheduleLog.java    |  51 +++
+ .../java/com/laundrygo/model/RescheduleLog.java    |   51 +
  .../repository/LaundryOrderRepository.java         |   2 +
  .../repository/RescheduleLogRepository.java        |   9 +
- .../java/com/laundrygo/service/OrderService.java   | 237 +++++++++++++-
- laundrygo-orders/frontend/src/App.jsx              | 352 ++++++++++++++++++++-
- laundrygo-orders/frontend/src/api/ordersApi.js     |  27 +-
- laundrygo-orders/frontend/src/styles.css           |  12 +-
- submission.md                                      | 269 +++++++++++++++-
- 18 files changed, 1416 insertions(+), 35 deletions(-)
+ .../java/com/laundrygo/service/OrderService.java   |  237 ++++-
+ laundrygo-orders/frontend/index.html               |    2 +-
+ laundrygo-orders/frontend/src/App.jsx              | 1015 ++++++++++++++++++--
+ laundrygo-orders/frontend/src/api/ordersApi.js     |   27 +-
+ laundrygo-orders/frontend/src/styles.css           |  881 ++++++++++++++++-
+ submission.md                                      |  270 +++++-
+ 20 files changed, 2856 insertions(+), 132 deletions(-)
 
 $ .\gradlew.bat test --no-daemon (trong laundrygo-orders/backend/)
 BUILD SUCCESSFUL in 10s
@@ -305,10 +310,10 @@ $ npm run build (trong laundrygo-orders/frontend/)
 
 vite v5.4.21 building for production...
 ✓ 32 modules transformed.
-dist/index.html                   0.42 kB │ gzip:  0.29 kB
-dist/assets/index-Dm00u_iL.css    1.56 kB │ gzip:  0.67 kB
-dist/assets/index-BOGusZG4.js   154.65 kB │ gzip: 49.30 kB
-✓ built in 728ms
+dist/index.html                   0.42 kB │ gzip:  0.31 kB
+dist/assets/index-DcetjGmI.css   11.78 kB │ gzip:  2.94 kB
+dist/assets/index-YqdcN6Jb.js   167.42 kB │ gzip: 52.03 kB
+✓ built in 422ms
 
 $ git status
 On branch master
