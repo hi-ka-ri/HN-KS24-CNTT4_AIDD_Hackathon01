@@ -268,6 +268,8 @@ Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `g
 
 ```text
 $ git log --oneline
+5356d86 style(frontend): move create, report, and catalog panels into modals for compact single-screen layout
+fcdf502 docs(submission): refresh git summary and build output after UI redesign
 8a15a35 style(frontend): redesign dashboard layout, modals, and responsive UI
 4276457 chore: ignore root IntelliJ .idea directory
 6e51218 docs(submission): update exact git log and diff stat
@@ -295,11 +297,11 @@ $ git diff --stat 9bebbd6 HEAD
  .../repository/RescheduleLogRepository.java        |   9 +
  .../java/com/laundrygo/service/OrderService.java   |  237 ++++-
  laundrygo-orders/frontend/index.html               |    2 +-
- laundrygo-orders/frontend/src/App.jsx              | 1015 ++++++++++++++++++--
+ laundrygo-orders/frontend/src/App.jsx              | 1132 ++++++++++++++++++--
  laundrygo-orders/frontend/src/api/ordersApi.js     |   27 +-
- laundrygo-orders/frontend/src/styles.css           |  881 ++++++++++++++++-
- submission.md                                      |  270 +++++-
- 20 files changed, 2856 insertions(+), 132 deletions(-)
+ laundrygo-orders/frontend/src/styles.css           |  828 +++++++++++++-
+ submission.md                                      |  275 ++++-
+ 20 files changed, 2922 insertions(+), 135 deletions(-)
 
 $ .\gradlew.bat test --no-daemon (trong laundrygo-orders/backend/)
 BUILD SUCCESSFUL in 10s
@@ -311,9 +313,9 @@ $ npm run build (trong laundrygo-orders/frontend/)
 vite v5.4.21 building for production...
 ✓ 32 modules transformed.
 dist/index.html                   0.42 kB │ gzip:  0.31 kB
-dist/assets/index-DcetjGmI.css   11.78 kB │ gzip:  2.94 kB
-dist/assets/index-YqdcN6Jb.js   167.42 kB │ gzip: 52.03 kB
-✓ built in 422ms
+dist/assets/index-CrEnJv9S.css   11.19 kB │ gzip:  2.85 kB
+dist/assets/index-Jmp7SCTG.js   169.62 kB │ gzip: 52.13 kB
+✓ built in 733ms
 
 $ git status
 On branch master
